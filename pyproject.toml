@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tapfile"
+version = "0.1.0"
+description = "A minimal file-based protocol for heterogeneous LLM agent collaboration"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "liangzhiyu"}]
+keywords = ["llm", "agents", "file-protocol", "tap", "collaboration"]
+
+[project.scripts]
+tapfile = "tapfile.cli:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

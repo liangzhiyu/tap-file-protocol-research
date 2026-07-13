@@ -1,6 +1,132 @@
-# tap：异构 LLM Agent 协作的文件协议实现原理
+# tapfile：基于 tap 思想的文件型 LLM Agent 协作协议实现
 
-> 对论文 **“tap: A File-Based Protocol for Heterogeneous LLM Agent Collaboration”** 与开源实现 [`@hua-labs/tap`](https://github.com/HUA-Labs/tap) 的调研笔记。本文关注“它为什么能让 Claude / Codex / Gemini 等不同运行时协作”，而不是把它当作普通消息队列或多 Agent 框架介绍。
+`tapfile` 是一个最小可运行实现：用**文件系统作为异构 LLM Agent 的协作层**，把 inbox message、receipt、review、finding、handoff 都落成可审计文件。它不是 HUA-Labs/tap 的 fork，而是基于论文 **“tap: A File-Based Protocol for Heterogeneous LLM Agent Collaboration”** 的核心协议思想做的简化实现。
+
+## 当前实现范围
+
+- [x] 初始化通信目录：`.tap-comms/{inbox,reviews,findings,handoff,receipts,state}`
+- [x] 发送消息：写入带 YAML frontmatter 的 Markdown inbox 文件
+- [x] 查询收件箱：按具体 agent 过滤 pending message
+- [x] 确认处理：写 receipt，不删除原始消息
+- [x] 写协作工件：`reviews/`、`findings/`、`handoff/`
+- [x] Python API
+- [x] CLI：`tapfile init/send/inbox/read/ack/artifact`
+- [x] 自动化测试
+
+## 安装与使用
+
+```bash
+git clone https://github.com/liangzhiyu/tap-file-protocol-research.git
+cd tap-file-protocol-research
+python3 -m pip install -e .
+```
+
+初始化：
+
+```bash
+tapfile init
+```
+
+发送消息：
+
+```bash
+tapfile send \
+  --from agent-a \
+  --to agent-b \
+  --type review-request \
+  --body "Please review branch feat/demo." \
+  --meta branch=feat/demo
+```
+
+查看某个 agent 的 pending inbox：
+
+```bash
+tapfile inbox agent-b
+```
+
+读取消息：
+
+```bash
+tapfile read <message_id>
+```
+
+确认处理消息；原始 `inbox/*.md` 会保留，receipt 写到 `receipts/*.yaml`：
+
+```bash
+tapfile ack <message_id> --agent agent-b --status processed
+```
+
+写 review / finding / handoff 工件：
+
+```bash
+tapfile artifact reviews \
+  --agent agent-b \
+  --title "PR 123 review" \
+  --body "Found one permission boundary issue."
+```
+
+## Python API 示例
+
+```python
+from tapfile import TapComms
+
+comms = TapComms(".tap-comms")
+comms.init()
+
+message = comms.send(
+    sender="agent-a",
+    recipient="agent-b",
+    message_type="review-request",
+    body="Please review branch feat/demo.",
+    metadata={"branch": "feat/demo", "requires_response": True},
+)
+
+for item in comms.inbox("agent-b"):
+    print(item.id, item.body)
+    comms.ack(item.id, agent="agent-b")
+```
+
+## 文件格式
+
+消息文件示例：
+
+```markdown
+---
+id: msg-20260712T000000Z-abcd1234
+from: agent-a
+to: agent-b
+type: review-request
+created_at: 2026-07-12T00:00:00Z
+branch: feat/demo
+requires_response: true
+---
+
+Please review branch feat/demo.
+```
+
+receipt 示例：
+
+```yaml
+message_id: msg-20260712T000000Z-abcd1234
+agent: agent-b
+status: processed
+created_at: 2026-07-12T00:01:00Z
+source: inbox/20260712T000000Z_agent-a_to_agent-b_msg-20260712T000000Z-abcd1234.md
+```
+
+## 测试
+
+```bash
+python3 -m pytest -q
+```
+
+当前验证结果：`8 passed`。
+
+---
+
+# 协议调研：tap 异构 LLM Agent 协作的文件协议实现原理
+
+> 以下是对论文 **“tap: A File-Based Protocol for Heterogeneous LLM Agent Collaboration”** 与开源实现 [`@hua-labs/tap`](https://github.com/HUA-Labs/tap) 的调研笔记。本文关注“它为什么能让 Claude / Codex / Gemini 等不同运行时协作”，而不是把它当作普通消息队列或多 Agent 框架介绍。
 
 ## 结论摘要
 

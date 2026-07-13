@@ -1,0 +1,2 @@
+[console_scripts]
+tapfile = tapfile.cli:main
