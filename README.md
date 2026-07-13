@@ -1,17 +1,25 @@
-# tapfile：基于 tap 思想的文件型 LLM Agent 协作协议实现
+# tapfile：生产级文件型 LLM Agent 协作协议
 
-`tapfile` 是一个最小可运行实现：用**文件系统作为异构 LLM Agent 的协作层**，把 inbox message、receipt、review、finding、handoff 都落成可审计文件。它不是 HUA-Labs/tap 的 fork，而是基于论文 **“tap: A File-Based Protocol for Heterogeneous LLM Agent Collaboration”** 的核心协议思想做的简化实现。
+`tapfile` 是一个生产级本地文件协议核心：用**文件系统作为异构 LLM Agent 的协作层**，把 inbox message、receipt、review、finding、handoff 都落成可审计文件。它不是 HUA-Labs/tap 的 fork，而是基于论文 **“tap: A File-Based Protocol for Heterogeneous LLM Agent Collaboration”** 的核心协议思想做的独立实现。
 
-## 当前实现范围
+## 当前生产能力
 
-- [x] 初始化通信目录：`.tap-comms/{inbox,reviews,findings,handoff,receipts,state}`
+- [x] 初始化通信目录：`.tap-comms/{inbox,reviews,findings,handoff,receipts,state,locks,tmp,worktrees}`
+- [x] schema version：`tapfile.message.v1`、`tapfile.receipt.v1`、artifact schema
+- [x] 原子写入：temp file + fsync + atomic rename
+- [x] 并发安全：写路径使用 advisory file lock
 - [x] 发送消息：写入带 YAML frontmatter 的 Markdown inbox 文件
 - [x] 查询收件箱：按具体 agent 过滤 pending message
-- [x] 确认处理：写 receipt，不删除原始消息
+- [x] 确认处理：idempotent receipt，不删除原始消息
 - [x] 写协作工件：`reviews/`、`findings/`、`handoff/`
-- [x] Python API
-- [x] CLI：`tapfile init/send/inbox/read/ack/artifact`
-- [x] 自动化测试
+- [x] 诊断：`status`、`doctor`
+- [x] receiver：`watch` bounded polling
+- [x] Git 隔离：`worktree init`
+- [x] Python API + CLI
+- [x] 结构化 JSON 错误输出
+- [x] GitHub Actions CI
+
+详细架构见 [`docs/architecture.md`](docs/architecture.md)。
 
 ## 安装与使用
 
@@ -42,6 +50,20 @@ tapfile send \
 
 ```bash
 tapfile inbox agent-b
+```
+
+生产诊断：
+
+```bash
+tapfile status
+tapfile doctor
+tapfile watch agent-b --once
+```
+
+创建隔离 worktree：
+
+```bash
+tapfile worktree init --repo /path/to/repo --agent agent-b
 ```
 
 读取消息：
@@ -120,7 +142,7 @@ source: inbox/20260712T000000Z_agent-a_to_agent-b_msg-20260712T000000Z-abcd1234.
 python3 -m pytest -q
 ```
 
-当前验证结果：`8 passed`。
+当前验证结果：`19 passed`。
 
 ---
 

@@ -63,3 +63,56 @@ def test_cli_artifact_writes_review_file(tmp_path):
     path = tmp_path / payload["path"]
     assert path.exists()
     assert "Looks good" in path.read_text()
+
+
+def test_cli_status_and_doctor_report_store_health(tmp_path):
+    run_cli(tmp_path, "init")
+    run_cli(tmp_path, "send", "--from", "agent-a", "--to", "agent-b", "--type", "note", "--body", "hello")
+
+    status = run_cli(tmp_path, "status")
+    doctor = run_cli(tmp_path, "doctor")
+
+    assert status.returncode == 0
+    assert json.loads(status.stdout)["messages"] == 1
+    assert doctor.returncode == 0
+    assert json.loads(doctor.stdout)["ok"] is True
+
+
+def test_cli_read_unknown_message_returns_structured_error(tmp_path):
+    run_cli(tmp_path, "init")
+
+    result = run_cli(tmp_path, "read", "missing")
+
+    assert result.returncode == 2
+    payload = json.loads(result.stderr)
+    assert payload["ok"] is False
+    assert payload["code"] == "MESSAGE_NOT_FOUND"
+
+
+def test_cli_watch_once_outputs_pending_messages(tmp_path):
+    run_cli(tmp_path, "init")
+    run_cli(tmp_path, "send", "--from", "agent-a", "--to", "agent-b", "--type", "note", "--body", "hello")
+
+    result = run_cli(tmp_path, "watch", "agent-b", "--once")
+
+    assert result.returncode == 0
+    payload = json.loads(result.stdout)
+    assert payload["agent"] == "agent-b"
+    assert len(payload["messages"]) == 1
+
+
+def test_cli_worktree_init_runs_git_worktree(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True, text=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
+    (repo / "README.md").write_text("demo\n")
+    subprocess.run(["git", "add", "README.md"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True, text=True)
+
+    result = run_cli(tmp_path, "worktree", "init", "--repo", str(repo), "--agent", "agent-b")
+
+    assert result.returncode == 0
+    payload = json.loads(result.stdout)
+    assert Path(payload["path"]).is_dir()
